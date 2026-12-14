@@ -1,0 +1,8 @@
+node_modules/
+*.xlsx
+*.docx
+*.report.json
+.env*
+.DS_Store
+Thumbs.db
+dist/

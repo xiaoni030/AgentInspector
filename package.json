@@ -1,0 +1,22 @@
+{
+  "name": "agent-inspector-office",
+  "version": "0.1.0",
+  "description": "Local acceptance checks for AI-edited Excel and Word files",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "build": "node build.mjs",
+    "inspect": "node cli.mjs"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "0.9.12",
+    "fflate": "0.8.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
