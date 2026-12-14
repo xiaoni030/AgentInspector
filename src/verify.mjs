@@ -59,5 +59,5 @@ export function verify(before, after, task) {
   for (const row of rows) counts[row.status]++;
   const scope = before.type === 'xlsx' ? '检查值、公式文本、工作表名称与顺序、可见性和合并区域。未检查样式、图表、打印设置或公式计算结果。' :
     '按顺序核对正文及表格内的段落文字。未检查样式、页眉页脚、批注和排版。增删段落可能造成后续错位。';
-  return {version:'0.1.0', type:before.type, task, verdict:counts.miss+counts.extra ? 'FAIL':'PASS', scope, counts, rows};
+  return {version:'0.2.0', type:before.type, task, verdict:counts.miss+counts.extra ? 'FAIL':'PASS', scope, counts, rows};
 }

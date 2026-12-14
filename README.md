@@ -1,8 +1,10 @@
 # AgentInspector · AI 验收官
 
-**Check what an AI actually changed in Excel and Word.** Compare before and after files against explicit edit instructions, offline. Includes a standalone Chinese UI and a JSON CLI.
+**Check what an AI actually changed in Excel and Word.** Use the offline HTML app or JSON CLI, or connect a local MCP server to Codex or Claude Code. Snapshot the original before editing and check each revision against the same rules.
 
-只让 AI 修改数量，它是否也动了单价？把原稿、交付稿和要求交给 AgentInspector，逐条核对实际结果。无需账号、模型或 Office。当前版本为 **v0.1.0 原型**。
+只让 AI 修改数量，它是否也动了单价？把原稿、交付稿和要求交给 AgentInspector，逐条核对实际结果。验收引擎无需账号、模型或 Office。
+
+**v0.2.0** 新增 [MCP 接入和快照复验](#mcp)。用 Node.js 22+ 运行 `npm ci` 和 `npm run demo`，可看到 Word 示例先因发布日期被误改而失败，修复后通过。示例只在临时目录操作虚构文件。
 
 ![内置 Excel 示例的验收报告](preview.png)
 
@@ -23,6 +25,50 @@
 ```text
 将「初稿」替换为「定稿」
 ```
+
+<a id="mcp"></a>
+
+## 接入 Codex 或 Claude Code
+
+在源码目录安装 Node.js 22+ 依赖。为待验收文件准备一个专用目录。下面的 PowerShell 命令只需运行一次，两个客户端按需选用。项目目录与工作夹之后都要保留在原位置。
+
+```powershell
+npm ci
+$server = (Resolve-Path '.\mcp.mjs').Path
+$nodeExe = (Get-Command node.exe).Source
+$folder = (New-Item -ItemType Directory -Force -Path '..\验收工作夹').FullName
+
+# Codex 用户级配置
+codex mcp add agentinspector -- "$nodeExe" "$server" --root "$folder"
+codex mcp get agentinspector
+
+# Claude Code 当前项目的本地配置
+claude mcp add --transport stdio --scope local agentinspector -- "$nodeExe" "$server" --root "$folder"
+```
+
+其他 MCP 客户端可将命令设为 Node 可执行文件，参数依次为 `mcp.mjs` 的绝对路径、`--root` 和已存在的工作夹绝对路径。服务走标准输入输出，由客户端按需启动，不监听网络端口。移除注册可用 `codex mcp remove agentinspector` 或 `claude mcp remove --scope local agentinspector`。移除注册不会清空快照。
+
+### 一次验收
+
+把含「预算」工作表的示例文件放入工作夹，在新会话中发出以下请求。Agent 仍需具备编辑该文件的权限。
+
+> 用 agentinspector 验收工作夹中的 预算.xlsx。只把 预算!B2 改为 12，其他不变。修改前调用 start_review，另存为 交付.xlsx，保存后调用 check_review。若未通过，只修正报告中的问题并使用同一编号复验一次。返回结论、编号和未检查项。
+
+| 操作 | MCP 参数示例 | 返回结果 |
+| --- | --- | --- |
+| 编辑前调用 `start_review` | `{"file":"预算.xlsx","task":"只把 预算!B2 改为 12，其他不变"}` | 原稿摘要、范围和 `reviewId`，请保存此编号 |
+| 另存后调用 `check_review` | `{"reviewId":"<首次返回的64位编号>","candidate":"交付.xlsx"}` | 结论、目标及越界统计、问题位置、实际值、预期值和建议 |
+| 原地修改后复验 | `{"reviewId":"<首次返回的64位编号>"}` | 省略 `candidate` 时检查最初的文件路径 |
+
+- `PASS` 仅表示受检项通过。遇到 `FAIL` 应按原始要求核实问题，用原编号复验。文件缺失、规则无效或快照校验失败会返回工具错误，不能宣称通过。
+- 每页最多 12 条问题。有 `nextOffset` 时将其作为 `offset`，连同上一页的 `candidateSha256` 和原参数传入。修订后从首页重新检查。长值会标记 `truncated`，请回看原件。
+- 仅传工作夹内的相对路径，支持普通子目录。不支持链接、隐藏目录、上级路径或绝对路径。系统不会拦截客户端的编辑，只有调用 `start_review` 后才有快照。工具本身不会编辑原文件或主动重试。
+
+### 快照与隐私
+
+每次启动验收会在工作夹的 `.agent-inspector/<reviewId>/` 内新增原稿副本及 `review.json`，以明文保留至手动清理。快照可跨进程复用。SHA-256 用于核对原稿和要求，无法阻止具备本机写入权限的人删除文件。保留独立备份，勿将工作夹纳入公开仓库或共享盘。
+
+网页和 CLI 在本地处理文件。使用 MCP 时，文件名、任务描述及问题中的文字或数值会返回给客户端，可能随会话发给模型服务。请只处理获准使用的数据。工作夹限制仅约束本 MCP 服务，不改变其他工具的权限。
 
 ## 验收范围
 
@@ -50,7 +96,7 @@ node cli.mjs before.docx after.docx "将「初稿」替换为「定稿」"
 多条 Excel 要求可以分别作为命令行参数。标准输出为 JSON。退出码 0 表示 PASS，1 表示 FAIL，2 表示 UNKNOWN（输入错误或无法验收）。在 Codex 或 Claude Code 工作流中可要求执行上述命令，读取报告并仅修复失败项。请保留独立原稿，避免让执行工具覆盖基准或随意改写规则。
 
 - `src/read.mjs` 解析 Office 文件，`src/verify.mjs` 解释规则和核对差异。
-- `src/ui.mjs` 和 `cli.mjs` 共用验收逻辑。
+- `src/ui.mjs`、`cli.mjs` 与 `mcp.mjs` 共用验收逻辑。`src/reviews.mjs` 负责快照校验与分页反馈。
 - 修改源码后运行 `npm run build` 更新单文件网页。
 
 ## License
