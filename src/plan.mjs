@@ -6,7 +6,7 @@ const fieldName = s => compact(s).replace(/[（(][^()（）]*[）)]$/,'');
 const num = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;
 export class RuleConflict extends Error {}
 const keep = /^(?:其他|其它|其余)(?:内容|单元格|数据|部分|地方|项)?(?:都|全部)?(?:保持不变|不变|不要变|不要动|不要改|不用改了?|不动|不修改|不改)$/;
-const unsupported = () => {throw Error('未识别完整要求。请按示例改写，或在 Agent 模式中预览结构化规则。')};
+const unsupported = () => {throw Error('试试写“原来的内容改成新的内容”，也可以留空，只看两个文件的差别。')};
 
 function target(value) {
   const v = value.trim();
@@ -53,7 +53,50 @@ function indexBook(book) {
   return entries;
 }
 
-function locate(book,entries,subject) {
+// Let the user disambiguate a location without having to enter a cell address.
+function selectHits(matches,subject,choices,all=false) {
+  if (matches.length<2 || all) return matches;
+  const selected = choices.get(subject);
+  if (selected==='*' && matches.every(m=>m.expected)) return matches;
+  const match = matches.find(m=>m.key===selected);
+  if (match) return [match];
+  const e = new RuleConflict('原稿有多处“'+subject+'”，请点选要检查的位置。');
+  e.options = matches.map(m=>({key:m.key,context:m.context}));
+  e.subject = subject;
+  e.allowAll = matches.every(m=>m.expected);
+  throw e;
+}
+
+function literalRules(book,subject,value,choices,all) {
+  const old=unquote(subject), next=unquote(value);
+  if (!old || old===next) throw Error('请写出不同的原内容和新内容。');
+  const hits=[];
+  for (const [key,cell] of book.cells) {
+    const {kind,value:source}=cell;
+    if (kind!=='text' && kind!=='number') continue;
+    if (!source.includes(old)) continue;
+    // A numeric fragment should not select 3230 when the user asked about 323.
+    if ((kind==='number' || num.test(old)) && source.trim()!==old) continue;
+    let count=0;
+    const result=source.replaceAll(old,(part,index)=>{
+      if ((/\d$/.test(old) && /\d/.test(source[index+old.length]||'')) ||
+          (/^\d/.test(old) && /\d/.test(source[index-1]||''))) return part;
+      count++;
+      return next;
+    });
+    if (!count) continue;
+    hits.push({key,context:source.slice(0,90),expected:{kind:kind==='number' && num.test(value)?'number':'text',value:result},
+      label:count===1?'文字替换':'替换 '+count+' 处'});
+  }
+  if (!hits.length) {
+    const e = Error('原稿里没找到“'+old+'”。请核对原文，或检查两个文件是否放反了。');
+    e.missingText=old;
+    throw e;
+  }
+  return selectHits(hits,old,choices,all).map(({context,...rule})=>rule);
+}
+
+function locate(book,entries,subject,choices) {
   let phrase = compact(subject);
   const prefixes = [];
   for (const {name} of book.sheets) {
@@ -86,9 +129,7 @@ function locate(book,entries,subject) {
       }
     }
   }
-  if (!found.length) throw Error('无法定位「'+subject+'」。请核对名称、表头或直接指定工作表和坐标。');
-  if (found.length!==1) throw new RuleConflict('匹配到多处：'+found.slice(0,6).map(r=>r.key).join('、')+'。请用坐标明确指定，不自动选择。');
-  return found[0];
+  return selectHits(found,subject,choices)[0];
 }
 
 function statements(task) {
@@ -118,7 +159,7 @@ function statements(task) {
   return lines.filter(line=>!keep.test(compact(line)));
 }
 
-function excelRules(task,book) {
+function excelRules(task,book,choices) {
   const rules=[], locks=new Set(), contexts=[];
   let entries;
   for (const line of statements(task)) {
@@ -126,16 +167,21 @@ function excelRules(task,book) {
     if (lock && !/改为|设为|改成|调整为|修改为|更新为/.test(line)) {
       locks.add(lock[1]);continue;
     }
-    const m = line.match(/^(?:只|仅)?(?:把|将)?\s*(.+?)\s*(?:修改为|调整为|更新为|改为|改成|设为|设置为|调到|调整到)\s*(.+)$/);
+    const m = line.match(/^(?:只|仅)?(?:把|将)?\s*(.+?)\s*(全部|都|统一)?\s*(?:修改为|修改成|调整为|更新为|替换为|替换成|改为|改成|换成|变成|设为|设置为|调到|调整到|->|=>|→)\s*(.+)$/);
     if (!m) unsupported();
-    const [,subject,value] = m;
+    const [,subject,all,value] = m;
     const direct = subject.match(/^(.+)!\s*([a-z]{1,3}[1-9]\d*)$/i);
     if (direct) {
       rules.push({key:coordinate(book,direct[1].trim(),direct[2]),expected:target(value)});
       continue;
     }
     entries ??= indexBook(book);
-    const {entry,field,key} = locate(book,entries,subject);
+    const located = locate(book,entries,subject,choices);
+    if (!located) {
+      rules.push(...literalRules(book,subject,value,choices,!!all));
+      continue;
+    }
+    const {entry,field,key} = located;
     if (book.cells.get(key)?.kind==='formula') throw Error(key+' 是公式，请明确指定坐标后再改写');
     contexts.push(entry);
     rules.push({key,expected:target(value),label:entry.item+' · '+field});
@@ -159,7 +205,11 @@ function wordRules(task) {
   return statements(task).map(line=>{
     const s = line.replace(/[“”]/g,c=>c==='“'?'「':'」').replace(/"([^"]*)"/g,'「$1」');
     const m = s.match(/^(?:只|仅)?(?:把|将)?\s*(?:第\s*([1-9]\d*)\s*段(?:中的|中|的)?\s*)?(?:把|将)?\s*「([^「」]+)」\s*(?:全部)?(?:替换为|替换成|改为|改成|修改为|更新为)\s*「([^「」]*)」$/);
-    if (!m) unsupported();
+    if (!m) {
+      const simple = s.match(/^(?:只|仅)?(?:把|将)?\s*(?:第\s*([1-9]\d*)\s*段(?:中的|中|的)?\s*)?(.+?)\s*(?:全部|都|统一)?\s*(?:修改为|修改成|更新为|替换为|替换成|改为|改成|换成|变成|->|=>|→)\s*(.+)$/);
+      if (!simple) unsupported();
+      return {old:unquote(simple[2]),next:unquote(simple[3]),...(simple[1]?{paragraph:+simple[1]}:{})};
+    }
     return {old:m[2],next:m[3],...(m[1]?{paragraph:Number(m[1])}:{})};
   });
 }
@@ -180,9 +230,9 @@ function proposed(proposal,book) {
   });
 }
 
-export function plan(task,book,proposal) {
+export function plan(task,book,proposal,choices=new Map()) {
   if (!task.trim() || task.length>4096) throw Error('请填写不超过 4096 字符的验收要求');
-  const rules = proposal ? proposed(proposal,book) : book.type==='xlsx'?excelRules(task,book):wordRules(task);
+  const rules = proposal ? proposed(proposal,book) : book.type==='xlsx'?excelRules(task,book,choices):wordRules(task);
   if (!rules.length) unsupported();
   if (book.type==='xlsx') {
     if (new Set(rules.map(r=>r.key)).size!==rules.length) throw new RuleConflict('同一单元格不能重复指定或同时要求修改和保护');

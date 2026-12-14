@@ -44,5 +44,13 @@ export function verify(before,after,task,rules=plan(task,before)) {
   for (const row of rows) counts[row.status]++;
   const scope = before.type === 'xlsx' ? '检查值、公式文本、工作表名称与顺序、可见性和合并区域。未检查样式、图表、打印设置或公式计算结果。' :
     '按顺序核对正文及表格内的段落文字。未检查样式、页眉页脚、批注和排版。增删段落可能造成后续错位。';
-  return {version:'0.3.0', checklist:checklist(before,rules), type:before.type, task, verdict:counts.miss+counts.extra ? 'FAIL':'PASS', scope, counts, rows};
+  return {version:'0.3.1', checklist:checklist(before,rules), type:before.type, task, verdict:counts.miss+counts.extra ? 'FAIL':'PASS', scope, counts, rows};
+}
+
+// A comparison describes changes only. It cannot certify the user's intent.
+export function compare(before,after) {
+  const result = verify(before,after,'',[]);
+  const rows = result.rows.map(({at,from,to})=>({at,from,to,status:'change'}));
+  return {type:result.type,version:result.version,scope:result.scope,verdict:'DIFF_ONLY',
+    task:'',rows,counts:{change:rows.length}};
 }
