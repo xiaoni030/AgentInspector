@@ -3,37 +3,42 @@ import assert from 'node:assert/strict';
 import {plan,verify,compare} from '../src/verify.mjs';
 import {RuleConflict} from '../src/plan.mjs';
 
-const sheet = (a,b='会议室3010',c='保留')=>({
+const sheet = (a,b='附件',c='保留')=>({
   type:'xlsx',sheets:[{name:'Sheet1'}],
   cells:new Map([a,b,c].map((value,i)=>['Sheet1!B'+(9+i),{kind:'text',value}]))
 });
-const old=sheet('会议室301'), done=sheet('会议室302'), request='会议室301改成会议室302';
+const old=sheet('初稿'), done=sheet('定稿'), request='初稿改成定稿';
 test('unquoted replacements locate text in a sheet with no headers',()=>{
-  for (const t of [request,'把会议室301换成会议室302，其他不变','会议室301 → 会议室302','将“会议室301”替换为“会议室302”']) {
+  for (const t of [request,'把初稿换成定稿，其他不变','初稿 → 定稿','将“初稿”替换为“定稿”']) {
     const report=verify(old,done,t);
     assert.equal(report.verdict,'PASS');
     assert.deepEqual(report.rows.map(r=>r.at),['Sheet1!B9']);
   }
   assert.equal(verify(old,old,request).counts.miss,1);
-  assert.equal(verify(old,sheet('会议室302','会议室3010','多改'),request).counts.extra,1);
+  assert.equal(verify(old,sheet('定稿','附件','多改'),request).counts.extra,1);
   assert.throws(()=>plan(request,done),/没找到/);
 });
+test('an item number does not match a longer number',()=>{
+  const report=verify(sheet('物料12','物料120'),sheet('物料13','物料120'),'物料12改成物料13');
+  assert.equal(report.verdict,'PASS');
+  assert.deepEqual(report.rows.map(r=>r.at),['Sheet1!B9']);
+});
 test('match within a cell without discarding surrounding text or allowing other edits',()=>{
-  const a=sheet('地址：会议室301，东门');
-  assert.equal(verify(a,sheet('地址：会议室302，东门'),request).verdict,'PASS');
-  assert.equal(verify(a,sheet('会议室302'),request).verdict,'FAIL');
+  const a=sheet('文件：初稿，请查收');
+  assert.equal(verify(a,sheet('文件：定稿，请查收'),request).verdict,'PASS');
+  assert.equal(verify(a,sheet('定稿'),request).verdict,'FAIL');
 });
 test('duplicate text offers positions, checks only the chosen location or all on request',()=>{
-  const repeated=sheet('会议室301','会议室301');
+  const repeated=sheet('初稿','初稿');
   assert.throws(()=>plan(request,repeated),e=>e instanceof RuleConflict && e.options.length===2);
-  const rules=plan(request,repeated,undefined,new Map([['会议室301','Sheet1!B10']]));
-  assert.equal(verify(repeated,sheet('会议室301','会议室302'),request,rules).verdict,'PASS');
-  assert.equal(verify(repeated,sheet('会议室302','会议室302'),request,rules).counts.extra,1);
-  assert.equal(verify(repeated,sheet('会议室302','会议室302'),'会议室301全部改成会议室302').counts.ok,2);
+  const rules=plan(request,repeated,undefined,new Map([['初稿','Sheet1!B10']]));
+  assert.equal(verify(repeated,sheet('初稿','定稿'),request,rules).verdict,'PASS');
+  assert.equal(verify(repeated,sheet('定稿','定稿'),request,rules).counts.extra,1);
+  assert.equal(verify(repeated,sheet('定稿','定稿'),'初稿全部改成定稿').counts.ok,2);
 });
 test('plain word replacements, numeric content and formula protection',()=>{
   const doc=text=>({type:'docx',paragraphs:[text]});
-  assert.equal(verify(doc('会议室301'),doc('会议室302'),request).verdict,'PASS');
+  assert.equal(verify(doc('初稿'),doc('定稿'),request).verdict,'PASS');
   const n=sheet('名称');
   n.cells.set('Sheet1!A1',{kind:'number',value:'18'});
   n.cells.set('Sheet1!B1',{kind:'formula',value:'=18+5'});

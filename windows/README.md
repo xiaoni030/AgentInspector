@@ -2,9 +2,9 @@
 
 [下载 AgentInspector.exe](https://github.com/xiaoni030/AgentInspector/raw/refs/heads/main/windows/AgentInspector.exe) 后双击运行。需要 Windows x64、.NET Framework 4.8 和 Microsoft Edge WebView2 运行时。此版本未签名。
 
-拖入两份 .xlsx 或两份 .docx 文件即可查看差异。若顺序颠倒，点「交换顺序」。输入“会议室301改成会议室302”这样的要求即可自动核对。按 F1 可查看说明与第三方许可。
+拖入两份 .xlsx 或两份 .docx 文件即可查看差异。若顺序颠倒，点「交换顺序」。输入“初稿改成定稿”这样的要求即可自动核对。按 F1 可查看说明与第三方许可。
 
-仓库内 v0.3.1 可执行文件的 SHA-256 为 `4002613B3CE5C3F2F681A2FAB74F3A5EC1F970D9740FEA099B4675F19AA50A6E`。
+仓库内 v0.3.1 可执行文件的 SHA-256 为 `14FF7AB88B82D1E90E726ECE84D9F8F3102314643AE75A8FF150FF81247F3A71`。
 
 桌面端仅提供手动文件验收。MCP、模型复核和持久快照仍由原来的 Node.js 工具提供。不要移动已注册的 MCP 路径。单独复制 EXE 不影响现有配置。
 
