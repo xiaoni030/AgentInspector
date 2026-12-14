@@ -29,7 +29,7 @@ test('formula overwritten, sheet hidden, target missed',()=>{
   assert.deepEqual(result.counts,{ok:0,miss:1,extra:2});
   assert.equal(result.verdict,'FAIL');
 });
-test('formula target',()=>assert.equal(verify(book(),book('8','<f>B2+5</f>'),'将 预算!D2 改为 =B2+5').verdict,'PASS'));
+test('formula target',()=>assert.equal(verify(book(),book('8','<f>B2+5</f>','visible',13),'将 预算!D2 改为 =B2+5').verdict,'PASS'));
 test('text and numbers differ',()=>assert.equal(verify(book(),book('12'),'将 预算!B2 改为「12」').counts.miss,1));
 test('reject unknown, duplicate and invalid rules',()=>{
   for (const q of ['',task+'\n'+task,'检查一下',task+'，再改标题',task.replace('预算','不存在'),task.replace('B2','XFE2')])

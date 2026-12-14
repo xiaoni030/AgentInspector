@@ -6,9 +6,9 @@
 <title>AgentInspector · AI 验收官</title><style>/*CSS*/</style>
 </head>
 <body>
-<header><nav><div class="brand"><svg width="32" height="34" viewBox="0 0 32 34" fill="none" aria-hidden="true"><path d="M16 1 30 6v10q0 11-14 17Q2 27 2 16V6Z" fill="#2260eb"/><path d="m9 16 5 5 9-10" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>AgentInspector <small>v0.3.1</small></div><span class="local">●　离线运行　·　文件仅在本机处理</span></nav></header>
+<header><nav><div class="brand"><svg width="32" height="34" viewBox="0 0 32 34" fill="none" aria-hidden="true"><path d="M16 1 30 6v10q0 11-14 17Q2 27 2 16V6Z" fill="#2260eb"/><path d="m9 16 5 5 9-10" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>AgentInspector <small>v0.4.0</small></div><span class="local">●　离线运行　·　文件仅在本机处理</span></nav></header>
 <main>
-<section class="hero"><div><h1>AI 文件验收</h1><p>选好两份文件，自动列出改动。想查是否改对，再写一句话。</p></div>
+<section class="hero"><div><h1>AI 文件验收</h1><p>选两份文件，自动对比内容。Excel 还能检查行列、格式和公式。</p></div>
 <div class="actions"><button id="sample">试用 Excel 示例</button><button id="word">试用 Word 示例</button></div></section>
 <div class="layout"><section class="card inputs">
 <div class="heading"><h2>选择文件</h2><button class="link" id="clear">重置</button></div>
@@ -46,6 +46,8 @@
 <div id="report" hidden><div class="inside">
 <div id="summary"></div><div id="meta"></div><p id="instruction"></p>
 <div id="cards"></div>
+<div id="filters" role="group" aria-label="按类别筛选"></div>
+<div id="audit" hidden></div>
 <div class="heading slim"><h3><span id="tableTitle">核对明细</span></h3><label><input type="checkbox" id="problems"> 仅看问题</label></div>
 <div class="scroll"><table><thead><tr><th>位置</th><th>修改前</th><th>修改后</th><th>应该是</th></tr></thead><tbody></tbody></table></div>
 <p id="limit"></p><p class="help" id="scope"></p>

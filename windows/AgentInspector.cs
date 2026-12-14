@@ -14,8 +14,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("AgentInspector")]
 [assembly: AssemblyCompany("xiaoni030")]
 [assembly: AssemblyDescription("Excel 和 Word 离线文件验收")]
-[assembly: AssemblyVersion("0.3.1.0")]
-[assembly: AssemblyFileVersion("0.3.1.0")]
+[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyFileVersion("0.4.0.0")]
 
 internal static class Program {
     internal const string Title = "AgentInspector  ·  AI 验收官";
@@ -123,7 +123,7 @@ internal sealed class InspectorWindow : Form {
 
     void ShowHelp() {
         using (Form box = new Form()) {
-            box.Text = "使用说明与第三方许可  ·  AgentInspector 0.3.1";
+            box.Text = "使用说明与第三方许可  ·  AgentInspector 0.4.0";
             box.StartPosition = FormStartPosition.CenterParent;
             box.Size = new Size(680,500);
             box.Icon = Icon;
@@ -131,7 +131,7 @@ internal sealed class InspectorWindow : Form {
                 BackColor=Color.White, ScrollBars=ScrollBars.Vertical, Font=new Font("Microsoft YaHei UI",10f) };
             string html = Encoding.UTF8.GetString(page);
             int pos = html.LastIndexOf("<!-- Bundled fflate",StringComparison.Ordinal);
-            text.Text = "AI 验收官   /   Windows x64   ·   v0.3.1\r\n\r\n" +
+            text.Text = "AI 验收官   /   Windows x64   ·   v0.4.0\r\n\r\n" +
                 "选好原稿和修改稿即可对比。想检查具体修改，输入“原文改成新文”。\r\n" +
                 "也可以点击界面上方的 Excel 或 Word 示例。支持 .xlsx 和 .docx，每份最大 16 MB。\r\n\r\n" +
                 "本窗口仅执行本地检查，不会改写文件。导出的报告可能包含敏感数据。\r\n" +
@@ -246,12 +246,12 @@ internal sealed class InspectorWindow : Form {
             throw new Exception("未能生成 JSON 报告");
         string js=@"(()=>{const el=id=>document.getElementById(id);
             el('sample').click();
-            if (el('badge').textContent!=='未通过'||document.querySelectorAll('em.extra').length!==2)return false;
+            if (el('badge').textContent!=='未通过'||document.querySelectorAll('em.extra').length!==4||!el('filters').textContent.includes('格式'))return false;
             el('preview').click();if(document.querySelectorAll('.rule').length!==2)return false;
             el('task').value='安全帽改成防护帽';el('check').click();
             if (!document.querySelector('tbody').textContent.includes('预算!A2')||el('badge').textContent!=='未通过')return false;
             el('task').value='';el('check').click();
-            if (el('badge').textContent!=='仅对比'||document.querySelectorAll('tbody tr').length!==3)return false;
+            if (el('badge').textContent!=='仅对比'||document.querySelectorAll('tbody tr').length!==5)return false;
             el('word').click();if(document.querySelectorAll('tbody tr').length!==3)return false;
             el('clear').click();return !el('report').checkVisibility()})()";
         if (await web.ExecuteScriptAsync(js)!="true") throw new Exception("示例验收自检失败");

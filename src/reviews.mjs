@@ -53,7 +53,7 @@ function issue(row) {
   return {
     at:clip(at), label:clip(row.label), status, original:clip(from), actual:clip(to), expected:clip(expected),
     truncated:[at,from,to,expected].some(s=>s.length>260),
-    action:status === 'extra' ? '恢复原稿中的受检内容' : '按原要求修正目标，保留其他内容'
+    action:row.action,category:row.category
   };
 }
 
@@ -127,8 +127,8 @@ export function reviews(directory) {
     const nextOffset = offset+PAGE < issues.length ? offset+PAGE : null;
     return {
       reviewId, version:result.version, originalSha256:meta.sha256, candidate:file, candidateSha256:hash,
-      task:meta.task, basis:meta.basis ?? 'legacy', verdict:result.verdict, scope:result.scope, counts:result.counts,
-      targets:result.rows.filter(r=>r.status!=='extra'||r.label).slice(0,PAGE).map(r=>({
+      task:meta.task, basis:meta.basis ?? 'legacy', verdict:result.verdict, scope:result.scope, counts:result.counts, formulas:result.formulas,
+      targets:result.rows.filter(r=>r.status!=='extra'||r.target).slice(0,PAGE).map(r=>({
         at:clip(r.at),label:clip(r.label),status:r.status,expected:clip(r.expected),actual:clip(r.to),
         truncated:[r.at,r.label,r.expected,r.to].some(v=>v.length>260)
       })),

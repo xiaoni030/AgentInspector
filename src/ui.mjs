@@ -9,6 +9,8 @@ const elem = (tag,text,cls='') => {
   el.className = cls;
   return el;
 };
+let category='';
+const categories={structure:'行列与工作表',format:'格式',formula:'公式',value:'内容'};
 let report, timer, pair = [null,null];
 const choices=new Map();
 const both=()=>pair.every(p=>p?.data);
@@ -44,6 +46,9 @@ function resetReport() {
   clearTimeout(timer);
   buttons();
   report = null;
+  category='';
+  $('filters').replaceChildren();
+  $('audit').hidden=true;
   $('guide').hidden=true;
   $('guide').replaceChildren();
   $('empty').querySelector('h2').textContent=pair[0]?.data?'再选一份修改后的文件':pair[1]?.data?'还需要修改前的文件':'选好两份文件就会自动对比';
@@ -133,18 +138,39 @@ $('swap').onclick=()=>{
   el.parentNode.ondragover = e=>e.preventDefault();
   el.parentNode.ondrop = e=>{e.preventDefault();choose([...e.dataTransfer.files],i)};
 });
+function diagnostics() {
+  const bar=$('filters'), audit=$('audit');
+  bar.replaceChildren();
+  if (!report.formulas) return;
+  const problems=$('problems').checked;
+  const list=report.rows.filter(r=>!problems||r.status!=='ok');
+  const pairs=Object.entries(categories).map(([k,v])=>[k,v,list.filter(r=>r.category===k).length]).filter(a=>a[2]);
+  if(!pairs.some(([k])=>k===category)) category='';
+  if (pairs.length>1) for(const [key,name,n] of [['','全部',list.length],...pairs]){
+    const btn=elem('button',name+' '+n);
+    btn.setAttribute('aria-pressed',String(category===key));
+    btn.onclick=()=>{category=key;rows()};
+    bar.append(btn);
+  }
+  const f=report.formulas;
+  audit.hidden=!(f.total||f.adjusted);
+  audit.textContent=[f.total?'公式复算 '+f.computed+'/'+f.total+'，已核对保存值 '+f.compared+' 个':'',
+    f.total>f.computed?'其余公式请人工复核':'',f.adjusted?f.adjusted+' 个公式的引用随行列移动':'',
+    f.existing?'原稿已有 '+f.existing+' 处异常':''].filter(Boolean).join(' · ');
+}
 function rows(printAll=false) {
+  if(!printAll) diagnostics();
   const body = document.querySelector('tbody');
   body.replaceChildren();
-  const list = report.rows.filter(r=>printAll || !$('problems').checked || r.status!=='ok');
+  const list = report.rows.filter(r=>printAll || ((!category||r.category===category) && (!$('problems').checked || r.status!=='ok')));
   for (const r of list.slice(0,printAll ? 2000 : 250)) {
     const tr = elem('tr',''), first = elem('td',r.at);
+    if (r.label) first.append(elem('small',r.label));
     if (r.status==='change') {
       tr.append(first,elem('td',r.from),elem('td',r.to));
       body.append(tr);
       continue;
     }
-    if (r.label) first.append(elem('small',r.label));
     first.append(elem('em',labels[r.status],r.status));
     const actual=elem('td',r.to), expected=elem('td',r.expected);
     if (r.status!=='ok') {
@@ -240,7 +266,7 @@ function check() {
     $('summary').textContent=identical()?'两份文件一模一样':
       report.rows.length?'发现 '+report.rows.length+' 处改动':'检查范围内没有发现差别';
     if (!warning) $('instruction').textContent=identical()?'请确认修改后已保存，并重新选择文件。':
-      report.rows.length?'想知道有没有改对？在左侧写下要求，自动验收。':'格式、图片或其他未检查内容可能有变化。';
+      report.rows.length?'想知道有没有改对？在左侧写下要求，自动验收。':'图片或其他未检查内容仍可能有变化。';
   } else {
     const pass=report.verdict==='PASS';
     const {miss,extra}=report.counts;
@@ -274,6 +300,13 @@ function demo(word) {
           ['预算!A2',{kind:'text',value:'安全帽'}],['预算!B2',{kind:'number',value:changed?'100':'80'}],
           ['预算!C2',{kind:'number',value:changed?'40':'35'}],
           ['预算!D2',changed?{kind:'number',value:'4000'}:{kind:'formula',value:'=B2*C2'}]])};
+    if (changed && !word) {
+      data.cells.get('预算!C2').style={'数字格式':{id:'0.00%',text:'0.00%'}};
+      data.cells.set('预算!A3',{kind:'text',value:'手套'});
+      data.cells.set('预算!B3',{kind:'number',value:'10'});
+      data.cells.set('预算!C3',{kind:'number',value:'5'});
+      data.cells.set('预算!D3',{kind:'formula',value:'=B3*C3',cached:50});
+    }
     return {data,name:(changed?'交付版.':'原始版.')+data.type,sample:true};
   });
   renderFiles();
@@ -304,7 +337,7 @@ $('json').onclick = ()=>{
 };
 $('copy').onclick = async ()=>{
   const text = [report.task,...report.rows.filter(r=>r.status!=='ok').map(r=>
-    r.at+' · '+labels[r.status]+'，实际 '+r.to+'，请调整为 '+r.expected)].join('\n');
+    r.at+' · '+(r.label||labels[r.status])+'，实际 '+r.to+'，预期 '+r.expected+'。'+r.action)].join('\n');
   try {await navigator.clipboard.writeText(text); $('copy').textContent='已复制';}
   catch {window.prompt('请手动复制',text)}
 };

@@ -84,3 +84,10 @@ button:disabled{opacity:.5;cursor:default}
 #report .slim:has(+ .scroll tbody:empty){display:none}
 @media(max-width:560px){#cards div{display:block;padding:8px;font-size:12px}.filebar{font-size:11px}#empty{padding:24px 14px}.files label{padding:5px}#summary{font-size:16px}.inside{padding:15px}.filebar button{font-size:12px}}
 @media print{#guide button,.actions{display:none}}
+#filters{display:flex;flex-wrap:wrap;gap:6px}
+#filters:not(:empty){margin:14px 0 6px}
+#filters button{padding:4px 10px;font-size:12px;font-weight:500;border-radius:16px;color:#425772}
+#filters button[aria-pressed=true]{color:#174fce;background:#edf4ff;border-color:#9bbcf9;font-weight:600}
+#audit{color:#465f81;background:#f4f7fb;border-radius:6px;padding:6px 10px;font-size:12px;margin-top:10px}
+td small{overflow-wrap:anywhere}
+@media print{#filters{display:none}}

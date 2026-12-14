@@ -1,4 +1,5 @@
 import { unzipSync, strFromU8 } from 'fflate';
+import {styles} from './styles.mjs';
 
 const all = (node, name) => Array.from(node.getElementsByTagNameNS('*', name));
 const attr = (node, key) => node.getAttribute(key) ?? '';
@@ -10,7 +11,7 @@ export function readOffice(bytes, Parser = globalThis.DOMParser) {
   let size = 0, count = 0;
   const files = unzipSync(bytes, { filter(entry) {
     if (++count > 4000) throw Error('文件部件过多');
-    if (!/^(word\/document\.xml|xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml|sharedStrings\.xml))$/.test(entry.name)) return false;
+    if (!/^(word\/document\.xml|xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml|sharedStrings\.xml|styles\.xml))$/.test(entry.name)) return false;
     size += entry.originalSize;
     if (size > 32 * MB) throw Error('解压的 XML 超过 32 MB');
     return true;
@@ -37,6 +38,7 @@ export function readOffice(bytes, Parser = globalThis.DOMParser) {
   const rels = new Map(all(xml('xl/_rels/workbook.xml.rels','Relationships'), 'Relationship')
     .map(r => [attr(r,'Id'),attr(r,'Target')]));
   const shared = files['xl/sharedStrings.xml'] ? all(xml('xl/sharedStrings.xml','sst'),'si').map(txt) : [];
+  const formats=styles(files['xl/styles.xml'] ? xml('xl/styles.xml','styleSheet').documentElement : null);
   const sheets = [], cells = new Map();
   for (const sheet of all(book,'sheet')) {
     const name = attr(sheet,'name');
@@ -66,7 +68,15 @@ export function readOffice(bytes, Parser = globalThis.DOMParser) {
         kind = 'number';
       } else if (t !== 'str') kind = t;
       if (cells.has(key)) throw Error('重复坐标 ' + key);
-      cells.set(key, {kind, value});
+      const style=formats[Number(attr(cell,'s'))];
+      if (!style) throw Error(key+' 样式索引无效');
+      const item={kind,value,style};
+      if (f && v?.textContent) {
+        if (t==='e') item.error=v.textContent;
+        if ((!t || t==='n') && v.textContent.trim() && Number.isFinite(+v.textContent))
+          item.cached=+v.textContent;
+      }
+      cells.set(key,item);
       if (cells.size > 100000) throw Error('超过 10 万个非空单元格');
     }
   }
