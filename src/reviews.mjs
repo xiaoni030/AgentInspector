@@ -3,7 +3,8 @@ import {lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'n
 import {extname, isAbsolute, join, relative, sep} from 'node:path';
 import {DOMParser} from '@xmldom/xmldom';
 import {readOffice} from './read.mjs';
-import {verify} from './verify.mjs';
+import {RuleConflict} from './plan.mjs';
+import {verify,plan} from './verify.mjs';
 
 const STORE = '.agent-inspector';
 const MAX_FILE = 16 * 1024 * 1024;
@@ -50,7 +51,7 @@ function openOffice(root, name) {
 function issue(row) {
   const {at,status,from,to,expected} = row;
   return {
-    at:clip(at), status, original:clip(from), actual:clip(to), expected:clip(expected),
+    at:clip(at), label:clip(row.label), status, original:clip(from), actual:clip(to), expected:clip(expected),
     truncated:[at,from,to,expected].some(s=>s.length>260),
     action:status === 'extra' ? '恢复原稿中的受检内容' : '按原要求修正目标，保留其他内容'
   };
@@ -61,14 +62,40 @@ export function reviews(directory) {
   const root = realpathSync.native(directory);
   if (!lstatSync(root).isDirectory()) throw Error('工作夹无效');
 
-  function start({file,task}) {
+  function prepare({file,task,proposal}) {
     const {book,bytes,hash} = openOffice(root,file);
-    // Validate all rules, including the existence of a Word source phrase, before writing.
-    const {scope,rows,version} = verify(book,book,task);
+    const rules = plan(task,book,proposal);
+    if (proposal) {
+      // Never replace a locally resolvable request with a different set of edits.
+      let local;
+      try { local = plan(task,book); } catch (e) { if (e instanceof RuleConflict) throw e; }
+      if (local) throw Error('本地已能解析原要求，请移除 proposal 并使用原要求。');
+    }
+    const {scope,rows,version,checklist} = verify(book,book,task,rules);
+    const planId = sha(JSON.stringify({file,task,hash,rules}));
+    const view = {file,task,version,scope,planId,originalSha256:hash,targets:rows.length,
+      basis:proposal?'agent':'offline',
+      checklist:checklist.map(c=>({...c,label:clip(c.label),from:clip(c.from),expected:clip(c.expected),
+        truncated:[c.label,c.from,c.expected].some(v=>v.length>260)}))};
+    return {view,book,bytes,rules};
+  }
+
+  function preview(args) {
+    return {...prepare(args).view,next:'核对所有定位和预期。若使用 Agent 建议，请用户核实是否完整，再把 planId 和相同参数交给 start_review。'};
+  }
+
+  function start(args) {
+    const {file,task,planId,proposal} = args;
+    const {view,book,bytes,rules} = prepare(args);
+    if ((proposal || planId!==undefined) && planId!==view.planId)
+      throw Error('请先调用 plan_review。原稿、任务或规则发生变化时需重新预览。');
+    const {version,originalSha256:hash} = view;
+    if (Buffer.byteLength(JSON.stringify(rules))>64000) throw Error('规则过长，请拆成更小的任务');
     const manifest = JSON.stringify({
       nonce:randomUUID(), file, task, type:book.type, sha256:hash,
-      created:new Date().toISOString(), version
+      created:new Date().toISOString(), version, rules, basis:view.basis, planId:view.planId
     });
+    if (Buffer.byteLength(manifest)>128*1024) throw Error('任务过长，请拆分验收');
     const reviewId = sha(manifest);
     try { mkdirSync(join(root,STORE),{mode:0o700}); }
     catch(e) { if(e.code !== 'EEXIST') throw e; }
@@ -77,7 +104,7 @@ export function reviews(directory) {
     const opts = {flag:'wx',mode:0o600};
     writeFileSync(join(folder,'original.'+book.type),bytes,opts);
     writeFileSync(join(folder,'review.json'),manifest,opts);
-    return {reviewId, file, task, originalSha256:hash, scope, targets:rows.length,
+    return {...view,reviewId,
       next:'保留此 reviewId。完成编辑并保存后调用 check_review，返工时沿用同一编号。'};
   }
 
@@ -94,18 +121,22 @@ export function reviews(directory) {
     const {book,hash} = openOffice(root,file);
     if ((offset && !candidateSha256) || (candidateSha256 && hash !== candidateSha256))
       throw Error('翻页须使用相同文件及 candidateSha256。文件有变化时请从第一页重新验收');
-    const result = verify(read(original),book,meta.task);
+    const result = verify(read(original),book,meta.task,meta.rules);
     const issues = result.rows.filter(row=>row.status!=='ok');
     if (offset && offset >= issues.length) throw Error('页码超出问题列表');
     const nextOffset = offset+PAGE < issues.length ? offset+PAGE : null;
     return {
       reviewId, version:result.version, originalSha256:meta.sha256, candidate:file, candidateSha256:hash,
-      task:meta.task, verdict:result.verdict, scope:result.scope, counts:result.counts,
+      task:meta.task, basis:meta.basis ?? 'legacy', verdict:result.verdict, scope:result.scope, counts:result.counts,
+      targets:result.rows.filter(r=>r.status!=='extra'||r.label).slice(0,PAGE).map(r=>({
+        at:clip(r.at),label:clip(r.label),status:r.status,expected:clip(r.expected),actual:clip(r.to),
+        truncated:[r.at,r.label,r.expected,r.to].some(v=>v.length>260)
+      })),
       issues:issues.slice(offset,offset+PAGE).map(issue), totalIssues:issues.length, nextOffset,
       next:nextOffset !== null ? '使用 nextOffset 和 candidateSha256 读取余下问题后再处理。' :
         issues.length ? '按原要求修复后，使用相同 reviewId 从第一页复验。截断的内容请核对原稿。' :
         '受检项通过。交付时说明验收范围及未检查项。'
     };
   }
-  return {root,start,check};
+  return {root,preview,start,check};
 }

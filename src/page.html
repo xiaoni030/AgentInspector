@@ -6,28 +6,29 @@
 <title>AgentInspector · AI 验收官</title><style>/*CSS*/</style>
 </head>
 <body>
-<header><nav><div class="brand"><svg width="32" height="34" viewBox="0 0 32 34" fill="none" aria-hidden="true"><path d="M16 1 30 6v10q0 11-14 17Q2 27 2 16V6Z" fill="#2260eb"/><path d="m9 16 5 5 9-10" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>AgentInspector <small>v0.2</small></div><span class="local">●　离线运行　·　文件仅在本机处理</span></nav></header>
+<header><nav><div class="brand"><svg width="32" height="34" viewBox="0 0 32 34" fill="none" aria-hidden="true"><path d="M16 1 30 6v10q0 11-14 17Q2 27 2 16V6Z" fill="#2260eb"/><path d="m9 16 5 5 9-10" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>AgentInspector <small>v0.3</small></div><span class="local">●　离线运行　·　文件仅在本机处理</span></nav></header>
 <main>
-<section class="hero"><div><h1>AI 文件验收</h1><p>对照原始要求，检查 Agent 有没有漏改或多改。</p></div>
+<section class="hero"><div><h1>AI 文件验收</h1><p>用一句话定位修改目标，核对漏改和额外改动。</p></div>
 <div class="actions"><button id="sample">试用 Excel 示例</button><button id="word">试用 Word 示例</button></div></section>
 <div class="layout"><section class="card inputs">
 <div class="heading"><h2>验收任务</h2><button class="link" id="clear">重置</button></div>
-<div class="inside"><h3>01　选择两个版本</h3>
+<div class="inside"><h3>01　选择文件</h3>
 <div class="files">
 <label><input type="file" id="old" accept=".xlsx,.docx"><b>＋　原始文件</b><span id="an">点击或拖入文件</span></label>
 <label><input type="file" id="new" accept=".xlsx,.docx"><b>＋　修改后文件</b><span id="bn">点击或拖入文件</span></label>
 </div>
-<p class="help">支持 .xlsx / .docx，单个文件最大 16 MB。选取时在内存中保存快照，关闭页面即清除。</p>
+<p class="help">支持 .xlsx / .docx，每份最大 16 MB。只选原稿就能预览清单，关闭页面即清除快照。</p>
 <h3><label for="task">02　写下验收要求</label></h3>
-<textarea id="task" rows="4" spellcheck="false" placeholder="只把 预算!B2 改为 12，其他不变"></textarea>
-<details><summary>支持哪些句式？</summary>
-<p>Excel 每行一条，必须写工作表名。<br>将 预算!B2 改为 12<br>将 预算!A3 改为「纸张」<br>将 预算!D2 改为 =B2*C2</p><p>Word 仅支持一条全文替换。<br>将「初稿」替换为「定稿」</p>
-<p>其他已检查的内容默认不允许改变。仅支持以上固定句式。</p></details>
-<button id="check" class="primary">开始验收　→</button>
+<textarea id="task" rows="3" maxlength="4096" spellcheck="false" placeholder="把预算表中安全帽的数量改为100，单价不要变，其他内容保持不变。"></textarea>
+<details><summary>查看可识别的要求</summary>
+<p>Excel 按品名或坐标定位，多条可分行写。<br>把安全帽的数量改成100，单价不变<br>把 预算!B2 改为 12<br>将 预算!A3 改为「纸张」<br>将 预算!D2 改为 =B2*C2</p>
+<p>Word 可指定段落或全文替换。<br>把第2段的“周三”改为“周五”<br>将「初稿」替换为「定稿」</p>
+<p>重名时请用坐标定位。每段最多一条替换规则。其他受检内容默认保持不变。</p></details>
+<div class="run"><button id="preview">预览清单</button><button id="check" class="primary">开始验收　→</button></div>
 <div id="error" role="alert"></div></div>
 </section>
 <section class="card results" aria-live="polite">
-<div class="heading"><h2>验收报告</h2><span id="badge">等待验收</span></div>
+<div class="heading"><h2 id="title">验收报告</h2><span id="badge">等待验收</span></div>
 <div id="empty">
 <svg width="148" height="135" viewBox="0 0 148 135" fill="none" aria-hidden="true">
 <circle cx="72" cy="67" r="60" fill="#f1f5ff"/><rect x="28" y="31" width="60" height="81" rx="7" transform="rotate(-11 28 31)" fill="#dce7ff" stroke="#afc6fd"/>
@@ -36,13 +37,14 @@
 <path d="m112 98 17 17" stroke="#184ec4" stroke-width="8" stroke-linecap="round"/>
 <circle cx="98" cy="84" r="21" fill="#fff" stroke="#2563eb" stroke-width="5"/><path d="m89 84 6 6 12-13" stroke="#2563eb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
-<h2>等待两个版本的文件</h2><p>验收后，这里会逐项列出原值、实际值和预期值。</p>
+<h2>先选原稿，看看会检查什么</h2><p>预览定位结果，再加入修改后的文件进行核对。</p>
 <button class="link" id="try">查看示例报告　→</button></div>
+<div id="plan" class="inside" hidden></div>
 <div id="report" hidden><div class="inside">
 <div id="meta"></div><p id="instruction"></p>
 <div id="cards"></div>
 <div class="heading slim"><h3>核对明细</h3><label><input type="checkbox" id="problems"> 仅看问题</label></div>
-<div class="scroll"><table><thead><tr><th>位置 / 状态</th><th>原始值</th><th>实际值</th><th>预期值</th></tr></thead><tbody></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>位置与建议</th><th>原始值</th><th>实际值</th><th>预期值</th></tr></thead><tbody></tbody></table></div>
 <p id="limit"></p><p class="help" id="scope"></p>
 <div class="actions"><button id="copy">复制返工清单</button><button id="json">导出 JSON</button><button id="print">打印 / PDF</button></div>
 </div></div></section></div>

@@ -25,9 +25,9 @@ function fixture(t) {
   save();
   return {root,save,store:reviews(root),path:join(root,file)};
 }
-async function connect(root) {
+async function connect(root,env={}) {
   const client = new Client({name:'test',version:'1'});
-  await client.connect(new StdioClientTransport({command:process.execPath,args:[server,'--root',root]}));
+  await client.connect(new StdioClientTransport({command:process.execPath,args:[server,'--root',root],env}));
   return client;
 }
 test('MCP handshake, on-disk snapshot, restart, failure, repair, and read-only review',async t=>{
@@ -37,7 +37,7 @@ test('MCP handshake, on-disk snapshot, restart, failure, repair, and read-only r
   const call = (name,args)=>client.callTool({name,arguments:args});
   try {
     const {tools} = await client.listTools();
-    assert.deepEqual(tools.map(x=>x.name).sort(),['check_review','start_review']);
+    assert.deepEqual(tools.map(x=>x.name).sort(),['check_review','plan_review','start_review']);
     const {reviewId,originalSha256} = (await call('start_review',{file,task})).structuredContent;
     assert.match(reviewId,/^[a-f0-9]{64}$/);
     assert.deepEqual(old,readFileSync(path));
@@ -95,4 +95,44 @@ test('alternative candidate, paged feedback bound to candidate digest',t=>{
   save(12,0,candidate);
   assert.throws(()=>store.check(params),/重新验收/);
   assert.equal(store.check({reviewId,candidate}).verdict,'PASS');
+});
+test('proposal requires exact preview and frozen rules; no file writes during preview', async t=>{
+  const {root,save,store}=fixture(t);
+  const client=await connect(root);
+  const args={file,task:'采购数量按一打填写',proposal:[{op:'set',sheet:'预算',cell:'B2',kind:'number',value:'12'}]};
+  const call=(name,params)=>client.callTool({name,arguments:params});
+  try {
+    const result=await call('plan_review',args);
+    const {planId,checklist}=result.structuredContent;
+    assert.equal(checklist[0].expected,'12');
+    assert.equal(existsSync(join(root,'.agent-inspector')),false);
+    assert.equal((await call('start_review',args)).isError,true);
+    assert.throws(()=>store.start({...args,planId,task:'换一个要求'}),/预览/);
+    assert.throws(()=>store.preview({...args,task}),/本地已能解析/);
+    assert.throws(()=>store.start({...args,planId,proposal:[{...args.proposal[0],value:'13'}]}),/预览/);
+    const {reviewId}=(await call('start_review',{...args,planId})).structuredContent;
+    save(12);
+    assert.throws(()=>store.start({...args,planId}),/预览/);
+    const verified=reviews(root).check({reviewId});
+    assert.equal(verified.basis,'agent');
+    assert.equal(verified.verdict,'PASS');
+  } finally {await client.close()}
+});
+test('optional MCP second opinion checks the precise revision; missing key keeps FAIL',async t=>{
+  const {root,store,save}=fixture(t);
+  const {reviewId}=store.start({file,task});
+  const {candidateSha256}=store.check({reviewId});
+  const client=await connect(root,{INSPECTOR_ENABLE_OPINION:'1',INSPECTOR_PROVIDER:'openai',
+    INSPECTOR_MODEL:'mock',OPENAI_API_KEY:''});
+  try {
+    const call=args=>client.callTool({name:'second_opinion',arguments:args});
+    const args={reviewId,candidateSha256};
+    assert.equal((await call(args)).isError,true);
+    const data=(await call({...args,sendSummary:true})).structuredContent;
+    assert.equal(data.verdict,'FAIL');
+    assert.equal(data.opinion.needsHuman,true);
+    assert.match(data.opinion.error,/OPENAI_API_KEY/);
+    save(12);
+    assert.equal((await call({...args,sendSummary:true})).isError,true);
+  } finally {await client.close()}
 });

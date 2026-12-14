@@ -37,3 +37,15 @@ th,td{padding:11px 9px}th{background:#f4f7fc;color:#576a85;position:sticky;top:0
 footer{text-align:center;padding:26px 0}
 @media(max-width:880px){.layout{grid-template-columns:1fr}.hero{margin:20px 0;align-items:start;flex-direction:column}.local{font-size:0}.local:after{content:"● 本地运行";font-size:12px}.inside{padding:16px}.heading:not(.slim){padding:0 16px}#empty{padding:36px 8px}#cards div{padding:10px}.actions{gap:6px}button{padding:8px 10px}}
 @media print{header,.hero,.inputs,.actions,.slim label,footer{display:none}.layout{display:block}main{width:100%}.scroll,.card{max-height:none;overflow:visible}tr{break-inside:avoid}th{position:static}}
+.run{display:grid;grid-template-columns:2fr 3fr;gap:10px}
+.run #preview{color:var(--blue);background:#f3f7ff;border-color:#c1d3ff;font-size:14px}
+.run #preview:hover{border-color:var(--blue)}
+td small{display:block;background:none;padding:3px 0;color:#63728d;font-weight:400}
+td.problem{color:#b13627;font-weight:600}
+th:first-child{width:30%}
+#plan{overflow-wrap:anywhere}
+.rule{padding:16px 18px;border-radius:10px;background:#f5f8ff;margin:12px 0}
+.rule b{color:var(--blue);margin-right:14px}
+.rule span{color:var(--muted);font-size:13px}
+.rule p{white-space:pre-wrap;color:#15284d;margin-top:6px;font-size:16px}
+@media(max-width:480px){th,td{padding:9px 6px;font-size:12px}.run button{padding:8px 5px}}

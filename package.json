@@ -1,6 +1,6 @@
 {
   "name": "agent-inspector-office",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Local acceptance checks for AI-edited Excel and Word files",
   "private": true,
   "type": "module",

@@ -1,5 +1,5 @@
 import {readOffice} from './read.mjs';
-import {verify} from './verify.mjs';
+import {verify,plan,checklist} from './verify.mjs';
 
 const $ = id => document.getElementById(id);
 const labels = {ok:'符合要求',miss:'未达目标',extra:'额外改动'};
@@ -12,6 +12,9 @@ const elem = (tag,text,cls='') => {
 let report, pair = [null,null];
 function resetReport() {
   report = null;
+  $('plan').replaceChildren();
+  $('plan').hidden = true;
+  $('title').textContent = '验收报告';
   $('report').hidden = true;
   $('empty').hidden = false;
   $('badge').className = '';
@@ -69,13 +72,40 @@ function rows(printAll=false) {
   const list = report.rows.filter(r=>printAll || !$('problems').checked || r.status!=='ok');
   for (const r of list.slice(0,printAll ? 2000 : 250)) {
     const tr = elem('tr',''), first = elem('td',r.at);
+    if (r.label) first.append(elem('small',r.label));
     first.append(elem('em',labels[r.status],r.status));
-    tr.append(first,...[r.from,r.to,r.expected].map(v=>elem('td',v)));
+    const actual=elem('td',r.to), expected=elem('td',r.expected);
+    if (r.status!=='ok') {
+      actual.className='problem';
+      expected.append(elem('small',r.action));
+    }
+    tr.append(first,elem('td',r.from),actual,expected);
     body.append(tr);
   }
   $('limit').textContent = !list.length ? '没有发现问题' : list.length > body.children.length ?
     '仅展示前 '+body.children.length+' 条，共 '+list.length+' 条。完整结果请导出 JSON。':'';
 }
+function preview() {
+  resetReport();
+  try {
+    const original=pair[0]?.data;
+    if (!original) throw Error('请先选择原始文件');
+    const items=checklist(original,plan($('task').value,original)), pane=$('plan');
+    $('title').textContent='验收清单';
+    $('badge').textContent='预览 · 未验收';
+    $('empty').hidden=true;
+    pane.hidden=false;
+    pane.append(elem('h3',pair[0].name+'　/　'+items.length+' 条规则'));
+    for (const r of items) {
+      const line=elem('div','','rule');
+      line.append(elem('b',r.action+'　'+r.at),elem('span',r.label),
+        elem('p',r.action==='保留'?r.from+'　保持不变':r.from+'　→　'+r.expected));
+      pane.append(line);
+    }
+    pane.append(elem('p','其余受检内容应保持不变。核对位置和预期后，选择修改版并点击「开始验收」。','help'));
+  } catch(e) { $('error').textContent='无法预览 · '+e.message; }
+}
+$('preview').onclick=preview;
 function check() {
   resetReport();
   try {
@@ -103,12 +133,15 @@ function check() {
 }
 function demo(word) {
   clear();
-  $('task').value = word ? '将「初稿」替换为「定稿」' : '只把 预算!B2 改为 12，其他不变';
+  $('task').value = word ? '将「初稿」替换为「定稿」' : '把预算表中安全帽的数量改为100，单价不要变，其他内容保持不变。';
   pair = [false,true].map(changed=>{
     const data = word ? {type:'docx',paragraphs:['项目简报 · '+(changed?'定稿':'初稿'),changed?'发布于周五':'发布于周三','附件为初稿。']} :
       {type:'xlsx',sheets:[{name:'预算',state:'visible',merges:[]}],
-        cells:new Map([['预算!B2',{kind:'number',value:changed?'12':'8'}],['预算!C2',{kind:'number',value:changed?'45':'40'}],
-          ['预算!D2',changed?{kind:'number',value:'540'}:{kind:'formula',value:'=B2*C2'}]])};
+        cells:new Map([['预算!A1',{kind:'text',value:'品名'}],['预算!B1',{kind:'text',value:'数量'}],
+          ['预算!C1',{kind:'text',value:'单价'}],['预算!D1',{kind:'text',value:'金额'}],
+          ['预算!A2',{kind:'text',value:'安全帽'}],['预算!B2',{kind:'number',value:changed?'100':'80'}],
+          ['预算!C2',{kind:'number',value:changed?'40':'35'}],
+          ['预算!D2',changed?{kind:'number',value:'4000'}:{kind:'formula',value:'=B2*C2'}]])};
     return {data,name:(changed?'交付版.':'原始版.')+data.type,sample:true};
   });
   renderFiles();

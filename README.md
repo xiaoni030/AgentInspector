@@ -4,7 +4,7 @@
 
 只让 AI 修改数量，它是否也动了单价？把原稿、交付稿和要求交给 AgentInspector，逐条核对实际结果。验收引擎无需账号、模型或 Office。
 
-**v0.2.0** 新增 [MCP 接入和快照复验](#mcp)。用 Node.js 22+ 运行 `npm ci` 和 `npm run demo`，可看到 Word 示例先因发布日期被误改而失败，修复后通过。示例只在临时目录操作虚构文件。
+**v0.3.0** · 支持中文品名和表头定位、Word 段落替换、[MCP 规则预览](#mcp) 和[可选模型复核](#opinion)。用 Node.js 22+ 运行 `npm ci` 和 `npm run demo`，可看到 Word 示例先因发布日期被误改而失败，修复后通过。示例只在临时目录操作虚构文件。
 
 ![内置 Excel 示例的验收报告](preview.png)
 
@@ -13,8 +13,16 @@
 下载 [AgentInspector.html](https://github.com/xiaoni030/AgentInspector/raw/refs/heads/main/AgentInspector.html)，用桌面版 Chrome 或 Edge 打开。也可以下载整个仓库并解压，双击同名文件。选择「试用 Excel 示例」即可看到数量改对、单价被改以及公式被覆盖的情况。示例使用虚构数据。
 
 1. 选取原始文件和修改后文件。若工具会覆盖原件，先另存备份，或在修改前选好原件并保持页面打开。内存快照不能用于恢复文件。
-2. 使用下列固定句式。Excel 每行一条，Word 每次一条。未指定的受检内容默认应保持原样。
+2. 输入中文要求，点「预览清单」。只需原稿即可查看匹配位置、原值、预期值。未指定的受检内容默认应保持原样。
 3. 点击「开始验收」。逐行核对预期值和实际值，复制返工清单交给 Agent。返工后重新选择交付稿再检查。
+
+### 中文要求
+
+> 把预算表中安全帽的数量改为100，单价不要变，其他内容保持不变。
+
+在内置示例中，工具将「安全帽」对应到第 2 行，要求 B2 从 80 改为 100，保护 C2 的原价 35。示例交付稿把单价改为 40，又把 D2 公式替换成固定金额，验收会报告两项额外改动。
+
+Excel 需有「品名」「产品」「名称」「项目」「物资名称」等标识列，以及同一行的目标表头。支持「数量（件）」等带单位的表头。按原稿的文本和位置定位，多个匹配会要求明确坐标。多项可分行写，或用中文分号分隔。自然语言定位不会直接把原有公式改成数值。也可以继续使用坐标句式。
 
 ```text
 只把 预算!B2 改为 12，其他不变
@@ -22,7 +30,10 @@
 将 预算!D2 改为 =B2*C2
 ```
 
+Word 用引号标明新旧文字。可以指定段落，也可以全文替换。段落按正文 XML 顺序计数，包含表格段落和空段，每段最多一条规则。以下为两个独立示例。
+
 ```text
+把第2段的“周三”改为“周五”
 将「初稿」替换为「定稿」
 ```
 
@@ -52,11 +63,12 @@ claude mcp add --transport stdio --scope local agentinspector -- "$nodeExe" "$se
 
 把含「预算」工作表的示例文件放入工作夹，在新会话中发出以下请求。Agent 仍需具备编辑该文件的权限。
 
-> 用 agentinspector 验收工作夹中的 预算.xlsx。只把 预算!B2 改为 12，其他不变。修改前调用 start_review，另存为 交付.xlsx，保存后调用 check_review。若未通过，只修正报告中的问题并使用同一编号复验一次。返回结论、编号和未检查项。
+> 用 agentinspector 验收工作夹中的 预算.xlsx。只把 预算!B2 改为 12，其他不变。先调用 plan_review 预览规则，再带上 planId 调用 start_review，另存为 交付.xlsx，保存后调用 check_review。若未通过，只修正报告中的问题并使用同一编号复验一次。返回结论、编号和未检查项。
 
 | 操作 | MCP 参数示例 | 返回结果 |
 | --- | --- | --- |
-| 编辑前调用 `start_review` | `{"file":"预算.xlsx","task":"只把 预算!B2 改为 12，其他不变"}` | 原稿摘要、范围和 `reviewId`，请保存此编号 |
+| 只读调用 `plan_review` | `{"file":"预算.xlsx","task":"把安全帽的数量改成100，单价不变"}` | 清单及 `planId`，预览不写快照。建议把完全相同的参数连同 `planId` 交给 `start_review` |
+| 编辑前直接调用 `start_review` | `{"file":"预算.xlsx","task":"只把 预算!B2 改为 12，其他不变"}` | 原稿摘要、范围和 `reviewId`，请保存此编号 |
 | 另存后调用 `check_review` | `{"reviewId":"<首次返回的64位编号>","candidate":"交付.xlsx"}` | 结论、目标及越界统计、问题位置、实际值、预期值和建议 |
 | 原地修改后复验 | `{"reviewId":"<首次返回的64位编号>"}` | 省略 `candidate` 时检查最初的文件路径 |
 
@@ -64,11 +76,51 @@ claude mcp add --transport stdio --scope local agentinspector -- "$nodeExe" "$se
 - 每页最多 12 条问题。有 `nextOffset` 时将其作为 `offset`，连同上一页的 `candidateSha256` 和原参数传入。修订后从首页重新检查。长值会标记 `truncated`，请回看原件。
 - 仅传工作夹内的相对路径，支持普通子目录。不支持链接、隐藏目录、上级路径或绝对路径。系统不会拦截客户端的编辑，只有调用 `start_review` 后才有快照。工具本身不会编辑原文件或主动重试。
 
+### Agent 提议规则
+
+离线要求无法解析时，客户端模型可把原话与建议规则一起传给 `plan_review`。下例将“一打”解释为 12。工作表名和位置由客户端按原稿提供。
+
+```json
+{
+  "file": "预算.xlsx",
+  "task": "把打印纸的采购量改成一打",
+  "proposal": [
+    {"op":"set","sheet":"预算","cell":"B2","kind":"number","value":"12"}
+  ]
+}
+```
+
+Excel 的 `kind` 可为 `number`、`text` 或 `formula`，值始终传字符串。Word 可用 `{"op":"replace","find":"周三","replace":"周五","paragraph":2}`，省略段号会替换全文。
+
+请将建议逐项与用户要求核对。确认后，传入同样的原话、建议和 `planId` 调用 `start_review`。预览摘要绑定文件名、原稿内容、任务和规则，发生变化需重新预览。摘要只校验一致性，无法证明提议完整或用户已同意。明确重复或冲突的目标应先澄清。规则会随原稿固化，复验不重新询问模型。直接调用旧版 `start_review` 仍适用于可离线解析的要求。
+
 ### 快照与隐私
 
 每次启动验收会在工作夹的 `.agent-inspector/<reviewId>/` 内新增原稿副本及 `review.json`，以明文保留至手动清理。快照可跨进程复用。SHA-256 用于核对原稿和要求，无法阻止具备本机写入权限的人删除文件。保留独立备份，勿将工作夹纳入公开仓库或共享盘。
 
 网页和 CLI 在本地处理文件。使用 MCP 时，文件名、任务描述及问题中的文字或数值会返回给客户端，可能随会话发给模型服务。请只处理获准使用的数据。工作夹限制仅约束本 MCP 服务，不改变其他工具的权限。
+
+<a id="opinion"></a>
+
+## 可选的独立模型复核
+
+默认关闭。离线网页不含模型请求代码。CLI 仅在传入 `--second-opinion` 时请求复核。MCP 启动环境中另设 `INSPECTOR_ENABLE_OPINION=1` 才会注册 `second_opinion`，使用时需传入验收编号、同一候选文件及其 `candidateSha256` 和 `sendSummary:true`。请先获得发送授权。
+
+| INSPECTOR_PROVIDER | 服务 | 密钥环境变量 |
+| --- | --- | --- |
+| ollama | [Ollama](https://docs.ollama.com/openai) 本机 127.0.0.1 的 11434 端口 | 无 |
+| openai | [OpenAI](https://developers.openai.com/api/reference/cli/resources/chat/subresources/completions/methods/create) | OPENAI_API_KEY |
+| deepseek | [DeepSeek](https://api-docs.deepseek.com/) | DEEPSEEK_API_KEY |
+
+选择支持 Chat Completions 和 JSON 对象输出的模型，将其名称设为 `INSPECTOR_MODEL`。例如在 PowerShell 中使用已在本机运行的 Ollama 模型。
+
+```powershell
+$env:INSPECTOR_PROVIDER = 'ollama'
+$env:INSPECTOR_MODEL = '替换为本机已安装的模型名'
+node cli.mjs --second-opinion before.xlsx after.xlsx "把安全帽的数量改为100，单价不变"
+```
+
+复核请求包含任务前 1600 个字符、检查范围、判定、统计及最多 12 条核对记录，优先选择问题项。**文字和数值可能敏感，云端服务可能计费。** 只对获准发送的数据启用，不要提交密钥。本地判定始终保留。模型意见 `AGREE` 表示认同原判，包括认同失败。`REVIEW`、`UNCERTAIN`、证据截断和请求失败都提示人工复核。
 
 ## 验收范围
 
@@ -89,13 +141,14 @@ claude mcp add --transport stdio --scope local agentinspector -- "$nodeExe" "$se
 npm ci
 npm test
 npm run build
+node cli.mjs --plan before.xlsx "把安全帽的数量改为100，单价不要变"
 node cli.mjs before.xlsx after.xlsx "只把 预算!B2 改为 12，其他不变"
 node cli.mjs before.docx after.docx "将「初稿」替换为「定稿」"
 ```
 
-多条 Excel 要求可以分别作为命令行参数。标准输出为 JSON。退出码 0 表示 PASS，1 表示 FAIL，2 表示 UNKNOWN（输入错误或无法验收）。在 Codex 或 Claude Code 工作流中可要求执行上述命令，读取报告并仅修复失败项。请保留独立原稿，避免让执行工具覆盖基准或随意改写规则。
+多条 Excel 要求可以分别作为命令行参数。标准输出为 JSON。退出码 0 表示 PASS，1 表示 FAIL，2 表示无法判断或本地通过后仍需人工复核。在 Codex 或 Claude Code 工作流中可要求执行上述命令，读取报告并仅修复失败项。请保留独立原稿，避免让执行工具覆盖基准或随意改写规则。
 
-- `src/read.mjs` 解析 Office 文件，`src/verify.mjs` 解释规则和核对差异。
+- `src/read.mjs` 解析 Office 文件，`src/plan.mjs` 定位目标，`src/verify.mjs` 核对差异。
 - `src/ui.mjs`、`cli.mjs` 与 `mcp.mjs` 共用验收逻辑。`src/reviews.mjs` 负责快照校验与分页反馈。
 - 修改源码后运行 `npm run build` 更新单文件网页。
 

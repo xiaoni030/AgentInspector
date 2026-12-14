@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 const root = mkdtempSync(join(tmpdir(),'agentinspector-demo-'));
 const file = '简报.docx';
-const client = new Client({name:'agent-inspector-demo',version:'0.2.0'});
+const client = new Client({name:'agent-inspector-demo',version:'0.3.0'});
 const transport = new StdioClientTransport({
   command:process.execPath,args:[fileURLToPath(new URL('./mcp.mjs',import.meta.url)),'--root',root]
 });
